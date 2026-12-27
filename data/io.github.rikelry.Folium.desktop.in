@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Folium
+Exec=folium
+Icon=io.github.rikelry.Folium
+Terminal=false
+Type=Application
+Categories=Utility;
+Keywords=GTK;
+StartupNotify=true
+DBusActivatable=true
