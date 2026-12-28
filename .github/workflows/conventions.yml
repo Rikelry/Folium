@@ -1,0 +1,120 @@
+name: Contribution Conventions
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Contribution Conventions
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate conventions
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          TYPES = (
+              "feat", "fix", "docs", "refactor", "test",
+              "i18n", "build", "ci", "chore", "perf", "style"
+          )
+
+          errors = []
+
+          def check(label, value, pattern):
+              if not re.fullmatch(pattern, value or ""):
+                  errors.append(f"{label} does not follow the convention: {value!r}")
+
+          # Branch name
+          branch_pattern = rf"(?:{'|'.join(TYPES)})/[a-z0-9]+(?:-[a-z0-9]+)*"
+          check("Branch name", os.environ["HEAD_REF"], branch_pattern)
+
+          # Pull request title
+          upper_types = [item.upper() for item in TYPES]
+          title_pattern = (
+              rf"(?:{'|'.join(upper_types)}): "
+              r"[A-Z][A-Za-z0-9]*(?:-[A-Z][A-Za-z0-9]*)*"
+              r"(?: (?:(?:and|or|the|for|nor|but|a|an|as|at|by|in|of|on|per|to|up|via)"
+              r"|[A-Z][A-Za-z0-9]*(?:-[A-Z][A-Za-z0-9]*)*))*"
+          )
+          check("Pull request title", os.environ["PR_TITLE"], title_pattern)
+
+          # Commit subjects
+          base = os.environ["BASE_SHA"]
+          head = os.environ["HEAD_SHA"]
+
+          result = subprocess.run(
+              ["git", "log", "--format=%s", f"{base}..{head}"],
+              capture_output=True,
+              text=True,
+              check=True,
+          )
+
+          commit_pattern = (
+              rf"(?:{'|'.join(TYPES)}): "
+              r"[a-z0-9][a-z0-9 .,'()/+-]*"
+          )
+
+          commits = result.stdout.splitlines()
+
+          if not commits:
+              errors.append("No commits found in the pull request.")
+          else:
+              for commit in commits:
+                  if not re.fullmatch(commit_pattern, commit):
+                      errors.append(
+                          f"Invalid commit message: {commit!r}"
+                      )
+
+          # Pull request description
+          body = os.environ.get("PR_BODY") or ""
+          body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
+
+          summary = re.search(
+              r"^## Summary\s*(.*?)(?=^## Notes\s*|\Z)",
+              body,
+              flags=re.MULTILINE | re.DOTALL,
+          )
+
+          notes = re.search(
+              r"^## Notes\s*(.*)\Z",
+              body,
+              flags=re.MULTILINE | re.DOTALL,
+          )
+
+          if not summary:
+              errors.append("Missing '## Summary' section.")
+          elif not re.search(r"(?m)^\s*[-*]\s+\S", summary.group(1)):
+              errors.append("Summary must contain at least one bullet point.")
+
+          if not notes or not notes.group(1).strip():
+              errors.append("Notes must contain meaningful text.")
+
+          # Results
+          if errors:
+              print("Contribution convention validation failed:\n")
+              for error in errors:
+                  print(f"- {error}")
+              sys.exit(1)
+
+          print("All contribution conventions passed.")
+          print(f"Validated {len(commits)} commit(s).")
+          PY
