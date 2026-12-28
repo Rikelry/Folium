@@ -3,4 +3,6 @@
 data/io.github.rikelry.Folium.desktop.in
 data/io.github.rikelry.Folium.metainfo.xml.in
 data/io.github.rikelry.Folium.gschema.xml
+src/application.rs
+src/shortcuts-dialog.ui
 src/window.ui
